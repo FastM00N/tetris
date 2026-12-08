@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Тетрис</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;700&display=swap">
+<style>
+:root{--bg:#f1ecf8;--panel:#fff;--ink:#2a2140;--mute:#7b7092;--well:#fbf9ff;--grid:#ebe4f5;--accent:#7c4dff;--onaccent:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15112a;--panel:#211b3d;--ink:#efeaff;--mute:#9d92bd;--well:#0e0b1f;--grid:#1c1736;--accent:#9d7bff;--onaccent:#15112a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15112a;--panel:#211b3d;--ink:#efeaff;--mute:#9d92bd;--well:#0e0b1f;--grid:#1c1736;--accent:#9d7bff;--onaccent:#15112a;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:'Unbounded',system-ui,sans-serif;display:flex;justify-content:center;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.app{width:100%;max-width:440px;padding:12px;display:flex;flex-direction:column;gap:14px;justify-content:center}
+.game{display:flex;gap:12px;align-items:flex-start;justify-content:center}
+.well{touch-action:none;position:relative;width:min(58vw,250px);aspect-ratio:1/2;border-radius:10px;overflow:hidden;background:var(--well);box-shadow:0 0 0 2px var(--grid)}
+#bd{width:100%;height:100%;display:block}
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center;background:color-mix(in srgb,var(--well) 88%,transparent)}
+.ov.hide{display:none}
+.ov h1{margin:0;font-size:26px;font-weight:700}
+.ov p{margin:0;font-size:12px;line-height:1.5;color:var(--mute);max-width:20ch}
+button{font:inherit;cursor:pointer;border:0}
+#go{background:var(--accent);color:var(--onaccent);font-weight:700;font-size:15px;padding:12px 26px;border-radius:999px}
+.side{display:flex;flex-direction:column;gap:10px;width:96px}
+.box{background:var(--panel);border-radius:10px;padding:8px 10px}
+.l{display:block;font-size:10px;color:var(--mute);margin-bottom:4px}
+.v{font-size:17px;font-weight:700}
+#nx{display:block;width:100%;aspect-ratio:1}
+#pz,#tp{background:var(--panel);color:var(--ink);padding:10px;border-radius:10px;font-size:12px}
+.me{font-size:11px;color:var(--mute);text-align:center}
+.top{list-style:none;margin:0;padding:0;width:100%;max-width:22ch;font-size:12px;text-align:left}
+.top li{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+.top li.you{color:var(--accent);font-weight:700}
+.pad{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.pad button{background:var(--panel);color:var(--ink);height:56px;border-radius:14px;font-size:22px;box-shadow:0 2px 0 var(--grid)}
+.pad button:active{background:var(--accent);color:var(--onaccent)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<main class="app">
+  <div class="me" id="me"></div>
+  <section class="game">
+    <div class="well">
+      <canvas id="bd" width="200" height="400"></canvas>
+      <div class="ov" id="ov"><h1 id="t">Тетрис</h1><p id="s">Двигайте свайпом, поворачивайте тапом, а резкий свайп вниз сбрасывает фигуру</p><ol class="top" id="top"></ol><button id="go">Играть</button></div>
+    </div>
+    <aside class="side">
+      <div class="box"><span class="l">Дальше</span><canvas id="nx" width="80" height="80"></canvas></div>
+      <div class="box"><span class="l">Счёт</span><span class="v" id="sc">0</span></div>
+      <div class="box"><span class="l">Линии</span><span class="v" id="ln">0</span></div>
+      <div class="box"><span class="l">Уровень</span><span class="v" id="lv">1</span></div>
+      <div class="box"><span class="l">Рекорд</span><span class="v" id="bs">0</span></div>
+      <button id="pz">Пауза</button>
+      <button id="tp">Рейтинг</button>
+    </aside>
+  </section>
+  <nav class="pad">
+    <button id="bL" aria-label="Влево">←</button>
+    <button id="bR" aria-label="Вправо">→</button>
+    <button id="bT" aria-label="Повернуть">↻</button>
+    <button id="bD" aria-label="Вниз">↓</button>
+    <button id="bH" aria-label="Сбросить вниз">⤓</button>
+  </nav>
+</main>
+<script>
+(function(){
+var W=10,H=20,C=20,$=function(i){return document.getElementById(i)};
+var bd=$('bd').getContext('2d'),nx=$('nx').getContext('2d');
+var S={I:[[1,1,1,1]],O:[[1,1],[1,1]],T:[[0,1,0],[1,1,1]],S:[[0,1,1],[1,1,0]],Z:[[1,1,0],[0,1,1]],J:[[1,0,0],[1,1,1]],L:[[0,0,1],[1,1,1]]};
+var K='IOTSZJL',COL=['#00bcd4','#ffc107','#a855f7','#4caf50','#f44336','#3b82f6','#ff7043'];
+var board,cur,nxt,bagA=[],score=0,lines=0,level=1,best=0,state='idle',acc=0,last=0,tg=null;
+try{tg=window.Telegram&&window.Telegram.WebApp;if(tg){tg.ready();tg.expand()}}catch(e){}
+try{best=+localStorage.getItem('tetris-best')||0}catch(e){}
+var API='/api',user=null,initData='';
+try{if(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user){user=tg.initDataUnsafe.user;initData=tg.initData}}catch(e){}
+$('me').textContent=user?(user.first_name+(user.last_name?' '+user.last_name.charAt(0)+'.':'')+' · ID '+user.id):'Вы играете как гость';
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function showTop(){var ol=$('top');ol.innerHTML='<li>Загрузка…</li>';
+fetch(API+'/top'+(user?'?u='+user.id:'')).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){
+ol.innerHTML=d.length?d.slice(0,10).map(function(p,i){return '<li class="'+(p.you?'you':'')+'"><span>'+(i+1)+'. '+esc(p.name)+'</span><span>'+p.score+'</span></li>'}).join(''):'<li>Пока пусто. Станьте первым!</li>'
+}).catch(function(){ol.innerHTML='<li>Рейтинг пока недоступен</li>'})}
+function finish(){var p=Promise.resolve();if(user&&score){try{p=fetch(API+'/score',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({score:score,initData:initData})})}catch(e){}}
+p.catch(function(){}).then(showTop)}
+function buzz(){try{tg&&tg.HapticFeedback&&tg.HapticFeedback.impactOccurred('light')}catch(e){}}
+function bag(){if(!bagA.length){bagA=[0,1,2,3,4,5,6];for(var i=6;i>0;i--){var j=Math.random()*(i+1)|0,t=bagA[i];bagA[i]=bagA[j];bagA[j]=t}}return bagA.pop()}
+function piece(i){var m=S[K[i]].map(function(r){return r.map(function(v){return v?i+1:0})});return{m:m,x:(W-m[0].length)>>1,y:0}}
+function hit(m,x,y){for(var r=0;r<m.length;r++)for(var c=0;c<m[r].length;c++)if(m[r][c]){var X=x+c,Y=y+r;if(X<0||X>=W||Y>=H||(Y>=0&&board[Y][X]))return true}return false}
+function upd(){$('sc').textContent=score;$('ln').textContent=lines;$('lv').textContent=level;$('bs').textContent=best}
+function spawn(){cur=nxt;nxt=piece(bag());if(hit(cur.m,cur.x,cur.y))over()}
+function over(){state='over';if(score>best){best=score;try{localStorage.setItem('tetris-best',best)}catch(e){}}upd();
+$('t').textContent='Игра окончена';$('s').textContent='Ваш счёт: '+score;$('go').textContent='Ещё раз';$('ov').classList.remove('hide');finish()}
+function start(){board=[];for(var i=0;i<H;i++)board.push(Array(W).fill(0));score=0;lines=0;level=1;acc=0;nxt=piece(bag());spawn();state='play';$('ov').classList.add('hide');upd()}
+function pause(){if(state==='play'){state='pause';$('t').textContent='Пауза';$('s').textContent='Игра остановлена';$('go').textContent='Продолжить';$('ov').classList.remove('hide')}}
+function go(){$('top').innerHTML='';if(state==='pause'){state='play';$('ov').classList.add('hide')}else start()}
+function lock(){cur.m.forEach(function(row,r){row.forEach(function(v,c){if(v&&cur.y+r>=0)board[cur.y+r][cur.x+c]=v})});
+var n=0;for(var r=H-1;r>=0;r--){if(board[r].every(function(v){return v})){board.splice(r,1);board.unshift(Array(W).fill(0));n++;r++}}
+if(n){lines+=n;score+=[0,100,300,500,800][n]*level;level=1+(lines/10|0)}
+buzz();upd();if(state==='play')spawn()}
+function down(){if(!hit(cur.m,cur.x,cur.y+1)){cur.y++;return true}lock();return false}
+function move(d){if(!hit(cur.m,cur.x+d,cur.y))cur.x+=d}
+function rot(){var m=cur.m[0].map(function(_,c){return cur.m.map(function(r){return r[c]}).reverse()});
+for(var k=0,ds=[0,-1,1,-2,2];k<5;k++)if(!hit(m,cur.x+ds[k],cur.y)){cur.m=m;cur.x+=ds[k];return}}
+function hard(){var n=0;while(!hit(cur.m,cur.x,cur.y+1)){cur.y++;n++}score+=n*2;lock()}
+function act(f){return function(){if(state==='play')f()}}
+var A={L:act(function(){move(-1)}),R:act(function(){move(1)}),T:act(rot),D:act(function(){if(down())score++,upd()}),H:act(hard)};
+function hold(id,f,rep){var t,b=$(id);function stop(){clearInterval(t);t=null}
+b.addEventListener('pointerdown',function(e){e.preventDefault();f();if(rep){stop();t=setInterval(f,110)}});
+['pointerup','pointerleave','pointercancel'].forEach(function(n){b.addEventListener(n,stop)})}
+hold('bL',A.L,1);hold('bR',A.R,1);hold('bD',A.D,1);hold('bT',A.T);hold('bH',A.H);
+$('go').onclick=go;$('pz').onclick=pause;
+$('tp').onclick=function(){if(state==='play')pause();$('t').textContent='Рейтинг';$('s').textContent='Лучшие игроки';showTop()};
+(function(){var el=$('bd'),sw=null;
+el.addEventListener('pointerdown',function(e){sw={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,t:Date.now(),m:0};try{el.setPointerCapture(e.pointerId)}catch(_){}});
+el.addEventListener('pointermove',function(e){if(!sw)return;var cw=el.getBoundingClientRect().width/W;
+while(e.clientX-sw.x>=cw*.9){A.R();sw.x+=cw;sw.m=1}
+while(sw.x-e.clientX>=cw*.9){A.L();sw.x-=cw;sw.m=1}
+while(e.clientY-sw.y>=cw*.9){A.D();sw.y+=cw;sw.m=1}});
+el.addEventListener('pointerup',function(e){if(!sw)return;var s=sw,cw=el.getBoundingClientRect().width/W,dx=e.clientX-s.x0,dy=e.clientY-s.y0,dt=Date.now()-s.t;sw=null;
+if(!s.m&&Math.abs(dx)<cw*.5&&Math.abs(dy)<cw*.5)A.T();else if(dy>cw*3&&dt<250&&Math.abs(dx)<cw*2)A.H()});
+el.addEventListener('pointercancel',function(){sw=null})})();
+document.addEventListener('keydown',function(e){var k=e.key;
+if(k==='ArrowLeft')A.L();else if(k==='ArrowRight')A.R();else if(k==='ArrowUp')A.T();else if(k==='ArrowDown')A.D();else if(k===' '){e.preventDefault();A.H()}else if(k==='p'||k==='P')state==='play'?pause():state==='pause'&&go()});
+document.addEventListener('visibilitychange',function(){if(document.hidden)pause()});
+function cell(g,x,y,s,col,ghost){g.fillStyle=col;g.strokeStyle=col;
+if(ghost){g.globalAlpha=.5;g.lineWidth=2;g.strokeRect(x*s+2,y*s+2,s-4,s-4);g.globalAlpha=1;return}
+g.fillRect(x*s+1,y*s+1,s-2,s-2);g.fillStyle='rgba(255,255,255,.3)';g.fillRect(x*s+1,y*s+1,s-2,3)}
+function draw(){var st=getComputedStyle(document.documentElement);
+bd.fillStyle=st.getPropertyValue('--well');bd.fillRect(0,0,W*C,H*C);
+bd.fillStyle=st.getPropertyValue('--grid');for(var i=1;i<W;i++)bd.fillRect(i*C,0,1,H*C);for(var j=1;j<H;j++)bd.fillRect(0,j*C,W*C,1);
+if(!board)return;
+board.forEach(function(row,r){row.forEach(function(v,c){if(v)cell(bd,c,r,C,COL[v-1])})});
+if(state==='play'||state==='pause'){var gy=cur.y;while(!hit(cur.m,cur.x,gy+1))gy++;
+cur.m.forEach(function(row,r){row.forEach(function(v,c){if(v){cell(bd,cur.x+c,gy+r,C,COL[v-1],1);cell(bd,cur.x+c,cur.y+r,C,COL[v-1])}})})}
+nx.fillStyle=st.getPropertyValue('--panel');nx.fillRect(0,0,80,80);
+if(nxt){var m=nxt.m,s=16,ox=(80-m[0].length*s)/2/s,oy=(80-m.length*s)/2/s;
+m.forEach(function(row,r){row.forEach(function(v,c){if(v)cell(nx,ox+c,oy+r,s,COL[v-1])})})}}
+function loop(t){if(state==='play'){acc+=t-last;if(acc>Math.max(90,800-(level-1)*70)){acc=0;down()}}last=t;draw();requestAnimationFrame(loop)}
+upd();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
