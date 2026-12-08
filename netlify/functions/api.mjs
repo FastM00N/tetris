@@ -37,7 +37,7 @@ export default async (req) => {
       score: p.score,
       you: u !== null && String(p.id) === u,
     }));
-    return Response.json(top, { headers: { "Cache-Control": "no-store" } });
+    return Response.json(top, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
   }
 
   if (req.method === "POST" && url.pathname === "/api/score") {
