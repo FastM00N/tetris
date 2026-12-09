@@ -25,19 +25,36 @@ function verify(initData) {
   }
 }
 
+// Каждый игрок хранится в своей записи, поэтому результаты разных игроков не затирают друг друга
+async function loadAll(store) {
+  const map = new Map();
+  const old = (await store.get("board", { type: "json" })) || []; // старый общий список
+  for (const p of old) map.set(String(p.id), p);
+  const { blobs } = await store.list({ prefix: "user-" });
+  const items = await Promise.all(blobs.map((b) => store.get(b.key, { type: "json" })));
+  for (const p of items) {
+    if (!p) continue;
+    const prev = map.get(String(p.id));
+    if (!prev || p.score >= prev.score) map.set(String(p.id), p);
+  }
+  return [...map.values()].sort((x, y) => y.score - x.score);
+}
+
 export default async (req) => {
-  const store = getStore("tetris");
+  const store = getStore({ name: "tetris", consistency: "strong" });
   const url = new URL(req.url);
-  const board = (await store.get("board", { type: "json" })) || [];
 
   if (req.method === "GET" && url.pathname === "/api/top") {
     const u = url.searchParams.get("u");
-    const top = board.slice(0, 10).map((p) => ({
+    const all = await loadAll(store);
+    const top = all.slice(0, 10).map((p) => ({
       name: p.name,
       score: p.score,
       you: u !== null && String(p.id) === u,
     }));
-    return Response.json(top, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+    return Response.json(top, {
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+    });
   }
 
   if (req.method === "POST" && url.pathname === "/api/score") {
@@ -54,15 +71,11 @@ export default async (req) => {
       return new Response("Bad score", { status: 400 });
     }
     const name = ((user.first_name || "Игрок") + (user.last_name ? " " + user.last_name[0] + "." : "")).slice(0, 30);
-    const i = board.findIndex((p) => p.id === user.id);
-    if (i >= 0) {
-      if (score > board[i].score) board[i].score = score;
-      board[i].name = name;
-    } else {
-      board.push({ id: user.id, name, score });
+    const key = `user-${user.id}`;
+    const cur = await store.get(key, { type: "json" });
+    if (!cur || score > cur.score || cur.name !== name) {
+      await store.setJSON(key, { id: user.id, name, score: Math.max(score, cur ? cur.score : 0) });
     }
-    board.sort((x, y) => y.score - x.score);
-    await store.setJSON("board", board.slice(0, 100));
     return Response.json({ ok: true });
   }
 
