@@ -28,7 +28,7 @@ export default async (req) => {
     const name = (msg.from && msg.from.first_name) || "игрок";
     await send(chat, `Привет, ${name}! 👋\nЭто классический тетрис прямо в Telegram. Нажмите «Играть», собирайте линии и попадайте в таблицу рекордов.`, play);
   } else if (cmd === "/top") {
-    const board = await fetch(${process.env.URL}/api/top).then((r) => r.json()).catch(() => []);
+    const board = await fetch(process.env.URL + "/api/top").then((r) => r.json()).catch(() => []);
     const text = board.length
       ? "🏆 Лучшие игроки:\n\n" + board.slice(0, 10).map((p, i) => `${i + 1}. ${p.name} — ${p.score}`).join("\n")
       : "Пока никто не играл. Станьте первым!";
