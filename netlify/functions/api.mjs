@@ -3,6 +3,12 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const config = { path: ["/api/top", "/api/score"] };
 
+// Режимы игры: у каждого свой рейтинг
+const MODES = {
+  classic: { prefix: "user-", cap: 10000000 },
+  timed: { prefix: "timed-", cap: 100000 },
+};
+
 // Проверяем, что данные действительно пришли из Telegram (подпись initData)
 function verify(initData) {
   const token = process.env.BOT_TOKEN;
@@ -26,11 +32,13 @@ function verify(initData) {
 }
 
 // Каждый игрок хранится в своей записи, поэтому результаты разных игроков не затирают друг друга
-async function loadAll(store) {
+async function loadAll(store, mode) {
   const map = new Map();
-  const old = (await store.get("board", { type: "json" })) || []; // старый общий список
-  for (const p of old) map.set(String(p.id), p);
-  const { blobs } = await store.list({ prefix: "user-" });
+  if (mode === "classic") {
+    const old = (await store.get("board", { type: "json" })) || []; // старый общий список
+    for (const p of old) map.set(String(p.id), p);
+  }
+  const { blobs } = await store.list({ prefix: MODES[mode].prefix });
   const items = await Promise.all(blobs.map((b) => store.get(b.key, { type: "json" })));
   for (const p of items) {
     if (!p) continue;
@@ -45,8 +53,9 @@ export default async (req) => {
   const url = new URL(req.url);
 
   if (req.method === "GET" && url.pathname === "/api/top") {
+    const mode = url.searchParams.get("mode") === "timed" ? "timed" : "classic";
     const u = url.searchParams.get("u");
-    const all = await loadAll(store);
+    const all = await loadAll(store, mode);
     const top = all.slice(0, 10).map((p) => ({
       name: p.name,
       score: p.score,
@@ -66,12 +75,13 @@ export default async (req) => {
     }
     const user = verify(body.initData);
     if (!user || !user.id) return new Response("Unauthorized", { status: 401 });
+    const mode = body.mode === "timed" ? "timed" : "classic";
     const score = Number(body.score);
-    if (!Number.isInteger(score) || score <= 0 || score > 10000000) {
+    if (!Number.isInteger(score) || score <= 0 || score > MODES[mode].cap) {
       return new Response("Bad score", { status: 400 });
     }
     const name = ((user.first_name || "Игрок") + (user.last_name ? " " + user.last_name[0] + "." : "")).slice(0, 30);
-    const key = `user-${user.id}`;
+    const key = `${MODES[mode].prefix}${user.id}`;
     const cur = await store.get(key, { type: "json" });
     if (!cur || score > cur.score || cur.name !== name) {
       await store.setJSON(key, { id: user.id, name, score: Math.max(score, cur ? cur.score : 0) });

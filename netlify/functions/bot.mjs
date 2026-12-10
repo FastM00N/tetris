@@ -40,11 +40,10 @@ export default async (req) => {
   } else if (cmd === "/play") {
     await send(chat, "Нажмите кнопку, чтобы сыграть 👇", play);
   } else if (cmd === "/top") {
-    const board = await fetch(process.env.URL + "/api/top").then((r) => r.json()).catch(() => []);
-    const list = board.length
-      ? "🏆 Лучшие игроки:\n\n" + board.slice(0, 10).map((p, i) => `${i + 1}. ${p.name} — ${p.score}`).join("\n")
-      : "Пока никто не играл. Станьте первым!";
-    await send(chat, list, play);
+    const get = (m) => fetch(process.env.URL + "/api/top?mode=" + m).then((r) => r.json()).catch(() => []);
+    const fmt = (b) => (b.length ? b.slice(0, 5).map((p, i) => `${i + 1}. ${p.name} — ${p.score}`).join("\n") : "пока пусто");
+    const [c, t] = await Promise.all([get("classic"), get("timed")]);
+    await send(chat, "🏆 Классика:\n" + fmt(c) + "\n\n⏱ На время:\n" + fmt(t), play);
   } else if (cmd === "/help") {
     await send(chat, "Команды:\n/play — открыть игру\n/top — таблица рекордов\n/help — помощь\n\nУправление: свайпы или кнопки, тап по полю — поворот, резкий свайп вниз — сброс.", play);
   } else {
