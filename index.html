@@ -27,7 +27,8 @@ button{font:inherit;cursor:pointer;border:0}
 .l{display:block;font-size:10px;color:var(--mute);margin-bottom:4px}
 .v{font-size:17px;font-weight:700}
 #nx{display:block;width:100%;aspect-ratio:1}
-#pz,#tp{background:var(--panel);color:var(--ink);padding:10px;border-radius:10px;font-size:12px}
+#pz,#tp,#sd{background:var(--panel);color:var(--ink);padding:8px;border-radius:10px;font-size:12px}
+#sh{background:transparent;color:var(--ink);font-size:13px;padding:10px 20px;border-radius:999px;box-shadow:inset 0 0 0 2px var(--grid)}
 .me{font-size:11px;color:var(--mute);text-align:center}
 .top{list-style:none;margin:0;padding:0;width:100%;max-width:22ch;font-size:12px;text-align:left}
 .top li{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
@@ -44,7 +45,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <section class="game">
     <div class="well">
       <canvas id="bd" width="200" height="400"></canvas>
-      <div class="ov" id="ov"><h1 id="t">Тетрис</h1><p id="s">Двигайте свайпом, поворачивайте тапом, а резкий свайп вниз сбрасывает фигуру</p><ol class="top" id="top"></ol><button id="go">Играть</button></div>
+      <div class="ov" id="ov"><h1 id="t">Тетрис</h1><p id="s">Двигайте свайпом, поворачивайте тапом, а резкий свайп вниз сбрасывает фигуру</p><ol class="top" id="top"></ol><button id="go">Играть</button><button id="sh" hidden>Поделиться счётом</button></div>
     </div>
     <aside class="side">
       <div class="box"><span class="l">Дальше</span><canvas id="nx" width="80" height="80"></canvas></div>
@@ -54,6 +55,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
       <div class="box"><span class="l">Рекорд</span><span class="v" id="bs">0</span></div>
       <button id="pz">Пауза</button>
       <button id="tp">Рейтинг</button>
+      <button id="sd">Звук: вкл</button>
     </aside>
   </section>
   <nav class="pad">
@@ -82,6 +84,11 @@ fetch(API+'/top'+(user?'?u='+user.id:'')).then(function(r){if(!r.ok)throw 0;retu
 ol.innerHTML=d.length?d.slice(0,10).map(function(p,i){return '<li class="'+(p.you?'you':'')+'"><span>'+(i+1)+'. '+esc(p.name)+'</span><span>'+p.score+'</span></li>'}).join(''):'<li>Пока пусто. Станьте первым!</li>'
 }).catch(function(){ol.innerHTML='<li>Рейтинг пока недоступен</li>'})}
 var sent=0;
+var BOT_LINK='https://t.me/tet_sir_tetris_bot',snd=true,AC=null;
+try{snd=localStorage.getItem('tetris-snd')!=='0'}catch(e){}
+$('sd').textContent='Звук: '+(snd?'вкл':'выкл');
+function tone(f,d,t,v){if(!snd)return;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();var o=AC.createOscillator(),g=AC.createGain();o.type=t||'square';o.frequency.value=f;g.gain.value=v||.05;o.connect(g);g.connect(AC.destination);o.start();g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.stop(AC.currentTime+d)}catch(e){}}
+function share(){var u='https://t.me/share/url?url='+encodeURIComponent(BOT_LINK)+'&text='+encodeURIComponent('Мой счёт в тетрисе: '+score+' 🧱 Сможешь побить?');try{if(tg&&tg.openTelegramLink){tg.openTelegramLink(u);return}}catch(e){}window.open(u,'_blank')}
 function report(){if(!user||score<=sent)return null;sent=score;try{return fetch(API+'/score',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({score:score,initData:initData})})}catch(e){return null}}
 function finish(){var p=report();Promise.resolve(p).catch(function(){}).then(showTop)}
 function buzz(){try{tg&&tg.HapticFeedback&&tg.HapticFeedback.impactOccurred('light')}catch(e){}}
@@ -90,27 +97,28 @@ function piece(i){var m=S[K[i]].map(function(r){return r.map(function(v){return 
 function hit(m,x,y){for(var r=0;r<m.length;r++)for(var c=0;c<m[r].length;c++)if(m[r][c]){var X=x+c,Y=y+r;if(X<0||X>=W||Y>=H||(Y>=0&&board[Y][X]))return true}return false}
 function upd(){$('sc').textContent=score;$('ln').textContent=lines;$('lv').textContent=level;$('bs').textContent=best}
 function spawn(){cur=nxt;nxt=piece(bag());if(hit(cur.m,cur.x,cur.y))over()}
-function over(){state='over';if(score>best){best=score;try{localStorage.setItem('tetris-best',best)}catch(e){}}upd();
+function over(){state='over';tone(140,.5,'sawtooth');$('sh').hidden=!score;if(score>best){best=score;try{localStorage.setItem('tetris-best',best)}catch(e){}}upd();
 $('t').textContent='Игра окончена';$('s').textContent='Ваш счёт: '+score;$('go').textContent='Ещё раз';$('ov').classList.remove('hide');finish()}
 function start(){sent=0;board=[];for(var i=0;i<H;i++)board.push(Array(W).fill(0));score=0;lines=0;level=1;acc=0;nxt=piece(bag());spawn();state='play';$('ov').classList.add('hide');upd()}
-function pause(){if(state==='play'){report();state='pause';$('t').textContent='Пауза';$('s').textContent='Игра остановлена';$('go').textContent='Продолжить';$('ov').classList.remove('hide')}}
-function go(){$('top').innerHTML='';if(state==='pause'){state='play';$('ov').classList.add('hide')}else start()}
+function pause(){if(state==='play'){report();state='pause';$('sh').hidden=!score;$('t').textContent='Пауза';$('s').textContent='Игра остановлена';$('go').textContent='Продолжить';$('ov').classList.remove('hide')}}
+function go(){$('sh').hidden=true;$('top').innerHTML='';if(state==='pause'){state='play';$('ov').classList.add('hide')}else start()}
 function lock(){cur.m.forEach(function(row,r){row.forEach(function(v,c){if(v&&cur.y+r>=0)board[cur.y+r][cur.x+c]=v})});
 var n=0;for(var r=H-1;r>=0;r--){if(board[r].every(function(v){return v})){board.splice(r,1);board.unshift(Array(W).fill(0));n++;r++}}
 if(n){lines+=n;score+=[0,100,300,500,800][n]*level;level=1+(lines/10|0)}
-buzz();upd();if(state==='play')spawn()}
+buzz();tone(n?480+n*120:170,n?.18:.06,n?'triangle':'square');upd();if(state==='play')spawn()}
 function down(){if(!hit(cur.m,cur.x,cur.y+1)){cur.y++;return true}lock();return false}
 function move(d){if(!hit(cur.m,cur.x+d,cur.y))cur.x+=d}
 function rot(){var m=cur.m[0].map(function(_,c){return cur.m.map(function(r){return r[c]}).reverse()});
 for(var k=0,ds=[0,-1,1,-2,2];k<5;k++)if(!hit(m,cur.x+ds[k],cur.y)){cur.m=m;cur.x+=ds[k];return}}
 function hard(){var n=0;while(!hit(cur.m,cur.x,cur.y+1)){cur.y++;n++}score+=n*2;lock()}
 function act(f){return function(){if(state==='play')f()}}
-var A={L:act(function(){move(-1)}),R:act(function(){move(1)}),T:act(rot),D:act(function(){if(down())score++,upd()}),H:act(hard)};
+var A={L:act(function(){move(-1)}),R:act(function(){move(1)}),T:act(function(){rot();tone(520,.05)}),D:act(function(){if(down())score++,upd()}),H:act(hard)};
 function hold(id,f,rep){var t,b=$(id);function stop(){clearInterval(t);t=null}
 b.addEventListener('pointerdown',function(e){e.preventDefault();f();if(rep){stop();t=setInterval(f,110)}});
 ['pointerup','pointerleave','pointercancel'].forEach(function(n){b.addEventListener(n,stop)})}
 hold('bL',A.L,1);hold('bR',A.R,1);hold('bD',A.D,1);hold('bT',A.T);hold('bH',A.H);
-$('go').onclick=go;$('pz').onclick=pause;
+$('go').onclick=go;$('pz').onclick=pause;$('sh').onclick=share;
+$('sd').onclick=function(){snd=!snd;$('sd').textContent='Звук: '+(snd?'вкл':'выкл');try{localStorage.setItem('tetris-snd',snd?'1':'0')}catch(e){}};
 $('tp').onclick=function(){if(state==='play')pause();$('t').textContent='Рейтинг';$('s').textContent='Лучшие игроки';showTop()};
 (function(){var el=$('bd'),sw=null;
 el.addEventListener('pointerdown',function(e){sw={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,t:Date.now(),m:0};try{el.setPointerCapture(e.pointerId)}catch(_){}});
